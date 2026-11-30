@@ -1,137 +1,136 @@
-import { useState, useEffect, useCallback } from "react";
-import * as api from "./api/books.js";
+import { useEffect, useState } from "react";
+import * as booksApi from "./api/books.js";
+import * as authorsApi from "./api/authors.js";
+import AuthorsPanel from "./components/AuthorsPanel.jsx";
 import BookForm from "./components/BookForm.jsx";
 import BookList from "./components/BookList.jsx";
+import ErrorMessage from "./components/ErrorMessage.jsx";
 import SearchFilter from "./components/SearchFilter.jsx";
 import StatsPanel from "./components/StatsPanel.jsx";
 
 export default function App() {
   const [books, setBooks] = useState([]);
+  const [authors, setAuthors] = useState([]);
   const [stats, setStats] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
   const [filters, setFilters] = useState({});
-  const [showForm, setShowForm] = useState(false);
-  const [editingBook, setEditingBook] = useState(null);
-
-  const fetchBooks = useCallback((currentFilters, signal) => {
-    setLoading(true);
-    setError(null);
-
-    const params = {};
-    if (currentFilters.q) params.q = currentFilters.q;
-    if (currentFilters.genre) params.genre = currentFilters.genre;
-    if (currentFilters.read) params.read = currentFilters.read;
-    if (currentFilters.sort) params.sort = currentFilters.sort;
-    if (currentFilters.order && currentFilters.order !== "asc") params.order = currentFilters.order;
-
-    api.getBooks(params, signal)
-      .then(data => {
-        setBooks(data);
-        setLoading(false);
-      })
-      .catch(err => {
-        if (err.name === "AbortError") return;
-        setError(err.message);
-        setLoading(false);
-      });
-  }, []);
-
-  const fetchStats = useCallback(() => {
-    api.getStats()
-      .then(data => setStats(data))
-      .catch(() => {});
-  }, []);
+  const [formBook, setFormBook] = useState(undefined);
+  const [revision, setRevision] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [listError, setListError] = useState(null);
+  const [infoError, setInfoError] = useState(null);
+  const [actionError, setActionError] = useState(null);
 
   useEffect(() => {
     const controller = new AbortController();
-    fetchBooks(filters, controller.signal);
+    const { signal } = controller;
+    setLoading(true);
+    setListError(null);
+
+    booksApi.getBooks(filters, signal).then(data => {
+      if (!signal.aborted) setBooks(data);
+    }).catch(error => {
+      if (!signal.aborted) setListError(error);
+    }).finally(() => {
+      if (!signal.aborted) setLoading(false);
+    });
+
     return () => controller.abort();
-  }, [filters, fetchBooks]);
+  }, [filters, revision]);
 
   useEffect(() => {
-    fetchStats();
-  }, [fetchStats]);
+    const controller = new AbortController();
+    const { signal } = controller;
+    setInfoError(null);
 
-  const refresh = () => {
-    fetchBooks(filters);
-    fetchStats();
-  };
+    Promise.allSettled([authorsApi.getAuthors(signal), booksApi.getStats(signal)]).then(([people, totals]) => {
+      if (signal.aborted) return;
+      if (people.status === "fulfilled") setAuthors(people.value);
+      if (totals.status === "fulfilled") setStats(totals.value);
+      setInfoError(people.reason ?? totals.reason ?? null);
+    });
 
-  const handleAdd = async (bookData) => {
-    await api.createBook(bookData);
-    setShowForm(false);
-    refresh();
-  };
+    return () => controller.abort();
+  }, [revision]);
 
-  const handleEdit = async (bookData) => {
-    await api.updateBook(editingBook.id, bookData);
-    setEditingBook(null);
-    refresh();
-  };
-
-  const handleDelete = async (id) => {
-    await api.deleteBook(id);
-    refresh();
-  };
-
-  const handleToggleRead = async (book) => {
-    const changes = { read: !book.read };
-    if (!changes.read) {
-      changes.rating = null;
+  async function change(action, afterSuccess) {
+    setBusy(true);
+    setActionError(null);
+    try {
+      await action();
+      afterSuccess?.();
+      setRevision(value => value + 1);
+    } finally {
+      setBusy(false);
     }
-    await api.patchBook(book.id, changes);
-    refresh();
-  };
+  }
 
-  const handleRate = async (id, rating) => {
-    await api.patchBook(id, { rating });
-    refresh();
-  };
+  async function listAction(action) {
+    try {
+      await change(action);
+    } catch (error) {
+      setActionError(error);
+    }
+  }
+
+  function deleteAuthor(id) {
+    return change(() => authorsApi.deleteAuthor(id), () => {
+      setFilters(current => current.author === id ? { ...current, author: "" } : current);
+    });
+  }
+
+  function saveBook(data) {
+    return change(
+      () => formBook ? booksApi.updateBook(formBook.id, data) : booksApi.createBook(data),
+      () => setFormBook(undefined)
+    );
+  }
 
   return (
-    <div style={{ maxWidth: "800px", margin: "0 auto", padding: "20px", fontFamily: "sans-serif" }}>
+    <main style={{ maxWidth: "800px", margin: "0 auto", padding: "20px", fontFamily: "sans-serif" }}>
       <h1>Reading List</h1>
-
       <StatsPanel stats={stats} />
+      <ErrorMessage error={infoError} />
 
-      <div style={{ marginBottom: "16px" }}>
-        {!showForm && !editingBook && (
-          <button onClick={() => setShowForm(true)} style={{ padding: "8px 16px", fontSize: "1em" }}>
-            + Add Book
-          </button>
-        )}
-      </div>
+      <AuthorsPanel
+        authors={authors}
+        busy={busy}
+        onAdd={data => change(() => authorsApi.createAuthor(data))}
+        onDelete={deleteAuthor}
+      />
 
-      {showForm && (
+      {formBook === undefined ? (
+        <button type="button" disabled={busy} onClick={() => setFormBook(null)} style={{ marginBottom: "16px" }}>
+          + Add Book
+        </button>
+      ) : (
         <BookForm
-          onSubmit={handleAdd}
-          onCancel={() => setShowForm(false)}
+          key={formBook?.id ?? "new"}
+          bookToEdit={formBook}
+          authors={authors}
+          busy={busy}
+          onSubmit={saveBook}
+          onCancel={() => setFormBook(undefined)}
         />
       )}
 
-      {editingBook && (
-        <BookForm
-          bookToEdit={editingBook}
-          onSubmit={handleEdit}
-          onCancel={() => setEditingBook(null)}
-        />
-      )}
-
-      <SearchFilter filters={filters} onChange={setFilters} />
-
-      {loading && <p>Loading books...</p>}
-      {error && <p style={{ color: "red" }}>Error: {error}</p>}
-
-      {!loading && !error && (
+      <SearchFilter filters={filters} authors={authors} onChange={setFilters} />
+      <ErrorMessage error={actionError} />
+      <ErrorMessage error={listError} />
+      {loading && <p role="status">Loading books...</p>}
+      {!loading && !listError && (
         <BookList
           books={books}
-          onEdit={book => { setEditingBook(book); setShowForm(false); }}
-          onDelete={handleDelete}
-          onToggleRead={handleToggleRead}
-          onRate={handleRate}
+          busy={busy}
+          onEdit={setFormBook}
+          onDelete={id => listAction(() => booksApi.deleteBook(id))}
+          onToggleRead={book => listAction(() => booksApi.patchBook(book.id, {
+            read: !book.read,
+            rating: book.read ? null : book.rating
+          }))}
+          onRate={(id, rating) => listAction(() => booksApi.patchBook(id, { rating }))}
         />
       )}
-    </div>
+    </main>
   );
 }
