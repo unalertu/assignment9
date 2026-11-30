@@ -98,3 +98,431 @@ With the author's delete check temporarily removed, the delete returned `204` an
 ## Challenges
 
 The rating check needed to work even when a PATCH only changed `read`. I tested a PATCH that only set read to false on a rated book. The API rejected it and kept the old value. Paging also needed a second check after deleting the only book on the last page, so the client uses the new total to return to an available page.
+
+## Test output
+
+The requests below were captured from the running API with the local MongoDB container.
+
+### List books with genre, read status and a page size of one
+
+~~~console
+$ curl --include 'http://localhost:3000/api/books?genre=fantasy&read=false&limit=1'
+HTTP/1.1 200 OK
+X-Powered-By: Express
+Access-Control-Allow-Origin: http://localhost:5173
+Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count
+X-Total-Count: 2
+Content-Type: application/json; charset=utf-8
+Content-Length: 283
+ETag: W/"11b-rkaxmej4zQz6ilV9JXL9G7As1tU"
+Date: Mon, 30 Nov 2026 10:49:05 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+[{"title":"Storm Front","author":{"name":"Jim Butcher","id":"6b0d54039cd6acf75f7ca667"},"year":2000,"genre":"fantasy","read":false,"rating":null,"tags":["magic","mystery"],"createdAt":"2026-11-30T10:46:27.206Z","updatedAt":"2026-11-30T10:46:27.206Z","id":"6b0d54039cd6acf75f7ca66c"}]
+~~~
+
+### Get a book with its author
+
+~~~console
+$ curl --include 'http://localhost:3000/api/books/6b0d54039cd6acf75f7ca66c'
+HTTP/1.1 200 OK
+X-Powered-By: Express
+Access-Control-Allow-Origin: http://localhost:5173
+Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count
+Content-Type: application/json; charset=utf-8
+Content-Length: 281
+ETag: W/"119-qm/82VDolPGShuzIuOdB6QzOhws"
+Date: Mon, 30 Nov 2026 10:49:05 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"title":"Storm Front","author":{"name":"Jim Butcher","id":"6b0d54039cd6acf75f7ca667"},"year":2000,"genre":"fantasy","read":false,"rating":null,"tags":["magic","mystery"],"createdAt":"2026-11-30T10:46:27.206Z","updatedAt":"2026-11-30T10:46:27.206Z","id":"6b0d54039cd6acf75f7ca66c"}
+~~~
+
+### Statistics before adding a book
+
+~~~console
+$ curl --include 'http://localhost:3000/api/stats'
+HTTP/1.1 200 OK
+X-Powered-By: Express
+Access-Control-Allow-Origin: http://localhost:5173
+Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count
+Content-Type: application/json; charset=utf-8
+Content-Length: 99
+ETag: W/"63-/CKUICZaTkG4YhGbkKMecndFGp4"
+Date: Mon, 30 Nov 2026 10:49:05 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"total":8,"read":4,"unread":4,"averageRating":4.7,"byGenre":{"science":2,"fantasy":3,"fiction":3}}
+~~~
+
+### Create a book
+
+~~~console
+$ curl --include -X POST -H 'Content-Type: application/json' --data-binary '{"title":"  Small Favor  ","author":"6b0d54039cd6acf75f7ca667","year":2008,"genre":"fantasy","read":true,"rating":3,"tags":[" Magic ","SERIES"]}' 'http://localhost:3000/api/books'
+HTTP/1.1 201 Created
+X-Powered-By: Express
+Access-Control-Allow-Origin: http://localhost:5173
+Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count
+Location: /api/books/6b0d54a1a8605e7cda8db020
+Content-Type: application/json; charset=utf-8
+Content-Length: 276
+ETag: W/"114-Wu5WPJ2lwHU5uOnYnTfqWEij+o8"
+Date: Mon, 30 Nov 2026 10:49:05 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"title":"Small Favor","author":{"name":"Jim Butcher","id":"6b0d54039cd6acf75f7ca667"},"year":2008,"genre":"fantasy","read":true,"rating":3,"tags":["magic","series"],"createdAt":"2026-11-30T10:49:05.878Z","updatedAt":"2026-11-30T10:49:05.878Z","id":"6b0d54a1a8605e7cda8db020"}
+~~~
+
+### Invalid book body with field messages
+
+~~~console
+$ curl --include -X POST -H 'Content-Type: application/json' --data-binary '{"title":"   ","author":"6b0d54039cd6acf75f7ca667","year":900,"genre":"comedy"}' 'http://localhost:3000/api/books'
+HTTP/1.1 400 Bad Request
+X-Powered-By: Express
+Access-Control-Allow-Origin: http://localhost:5173
+Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count
+Content-Type: application/json; charset=utf-8
+Content-Length: 187
+ETag: W/"bb-7j8xFTP9yZxjZNedBgJ8wS6Sj6U"
+Date: Mon, 30 Nov 2026 10:49:05 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"error":"Validation failed","details":["Path `title` is required.","Path `year` (900) is less than minimum allowed value (1000).","`comedy` is not a valid enum value for path `genre`."]}
+~~~
+
+### Rating on an unread book
+
+~~~console
+$ curl --include -X PATCH -H 'Content-Type: application/json' --data-binary '{"rating":4}' 'http://localhost:3000/api/books/6b0d54039cd6acf75f7ca66c'
+HTTP/1.1 400 Bad Request
+X-Powered-By: Express
+Access-Control-Allow-Origin: http://localhost:5173
+Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count
+Content-Type: application/json; charset=utf-8
+Content-Length: 87
+ETag: W/"57-1FTH0fuEtX1aK3DeOl7FIp6RohA"
+Date: Mon, 30 Nov 2026 10:49:05 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"error":"Validation failed","details":["Only books marked as read can have a rating"]}
+~~~
+
+### Malformed book id
+
+~~~console
+$ curl --include 'http://localhost:3000/api/books/abc'
+HTTP/1.1 400 Bad Request
+X-Powered-By: Express
+Access-Control-Allow-Origin: http://localhost:5173
+Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count
+Content-Type: application/json; charset=utf-8
+Content-Length: 52
+ETag: W/"34-2F9RTgPenTsZ7PN5CfAJCscS8cc"
+Date: Mon, 30 Nov 2026 10:49:05 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"error":"Invalid id. Use a 24-character ObjectId."}
+~~~
+
+### Valid book id with no match
+
+~~~console
+$ curl --include 'http://localhost:3000/api/books/000000000000000000000000'
+HTTP/1.1 404 Not Found
+X-Powered-By: Express
+Access-Control-Allow-Origin: http://localhost:5173
+Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count
+Content-Type: application/json; charset=utf-8
+Content-Length: 26
+ETag: W/"1a-9K7Ys+5Z9m3qczPTmMk82VGBL7g"
+Date: Mon, 30 Nov 2026 10:49:05 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"error":"Book not found"}
+~~~
+
+### Book with an author id that does not exist
+
+~~~console
+$ curl --include -X POST -H 'Content-Type: application/json' --data-binary '{"title":"Missing Author","author":"000000000000000000000000","year":2002}' 'http://localhost:3000/api/books'
+HTTP/1.1 400 Bad Request
+X-Powered-By: Express
+Access-Control-Allow-Origin: http://localhost:5173
+Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count
+Content-Type: application/json; charset=utf-8
+Content-Length: 61
+ETag: W/"3d-yAOZwL5u17m1BVKgqFaivoGSs0s"
+Date: Mon, 30 Nov 2026 10:49:05 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"error":"Author does not exist. Choose an existing author."}
+~~~
+
+### Duplicate book with different letter case
+
+~~~console
+$ curl --include -X POST -H 'Content-Type: application/json' --data-binary '{"title":"small FAVOR","author":"6b0d54039cd6acf75f7ca667","year":2008,"genre":"fantasy","read":true,"rating":3,"tags":[" Magic ","SERIES"]}' 'http://localhost:3000/api/books'
+HTTP/1.1 409 Conflict
+X-Powered-By: Express
+Access-Control-Allow-Origin: http://localhost:5173
+Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count
+Content-Type: application/json; charset=utf-8
+Content-Length: 60
+ETag: W/"3c-YJy0XpDp5agPe/8cl8QkvyagI8A"
+Date: Mon, 30 Nov 2026 10:49:06 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"error":"A book with this title and author already exists"}
+~~~
+
+### Delete an author who still has books
+
+~~~console
+$ curl --include -X DELETE 'http://localhost:3000/api/authors/6b0d54039cd6acf75f7ca667'
+HTTP/1.1 409 Conflict
+X-Powered-By: Express
+Access-Control-Allow-Origin: http://localhost:5173
+Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count
+Content-Type: application/json; charset=utf-8
+Content-Length: 39
+ETag: W/"27-2HbbHal22hg7G3pEwl3ikKKyG6s"
+Date: Mon, 30 Nov 2026 10:49:06 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"error":"This author still has books"}
+~~~
+
+### Statistics after adding the book
+
+~~~console
+$ curl --include 'http://localhost:3000/api/stats'
+HTTP/1.1 200 OK
+X-Powered-By: Express
+Access-Control-Allow-Origin: http://localhost:5173
+Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count
+Content-Type: application/json; charset=utf-8
+Content-Length: 99
+ETag: W/"63-3b03n/FjQPx365U7WuRfYvICUJk"
+Date: Mon, 30 Nov 2026 10:49:06 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"total":9,"read":5,"unread":4,"averageRating":4.3,"byGenre":{"fiction":3,"fantasy":4,"science":2}}
+~~~
+
+### Turn a rated book unread without clearing rating
+
+~~~console
+$ curl --include -X PATCH -H 'Content-Type: application/json' --data-binary '{"read":false}' 'http://localhost:3000/api/books/6b0d54a1a8605e7cda8db020'
+HTTP/1.1 400 Bad Request
+X-Powered-By: Express
+Access-Control-Allow-Origin: http://localhost:5173
+Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count
+Content-Type: application/json; charset=utf-8
+Content-Length: 87
+ETag: W/"57-1FTH0fuEtX1aK3DeOl7FIp6RohA"
+Date: Mon, 30 Nov 2026 10:49:06 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"error":"Validation failed","details":["Only books marked as read can have a rating"]}
+~~~
+
+### Replace a book and reset omitted fields
+
+~~~console
+$ curl --include -X PUT -H 'Content-Type: application/json' --data-binary '{"title":"Small Favor","author":"6b0d54039cd6acf75f7ca667","year":2008}' 'http://localhost:3000/api/books/6b0d54a1a8605e7cda8db020'
+HTTP/1.1 200 OK
+X-Powered-By: Express
+Access-Control-Allow-Origin: http://localhost:5173
+Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count
+Content-Type: application/json; charset=utf-8
+Content-Length: 262
+ETag: W/"106-mJI4S0dxo7vgdrg9rVXuaobK6r0"
+Date: Mon, 30 Nov 2026 10:49:06 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"title":"Small Favor","author":{"name":"Jim Butcher","id":"6b0d54039cd6acf75f7ca667"},"year":2008,"genre":"other","read":false,"rating":null,"tags":[],"createdAt":"2026-11-30T10:49:05.878Z","updatedAt":"2026-11-30T10:49:06.133Z","id":"6b0d54a1a8605e7cda8db020"}
+~~~
+
+### Delete the new book
+
+~~~console
+$ curl --include -X DELETE 'http://localhost:3000/api/books/6b0d54a1a8605e7cda8db020'
+HTTP/1.1 204 No Content
+X-Powered-By: Express
+Access-Control-Allow-Origin: http://localhost:5173
+Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count
+Date: Mon, 30 Nov 2026 10:49:06 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+~~~
+
+### Delete the same book again
+
+~~~console
+$ curl --include -X DELETE 'http://localhost:3000/api/books/6b0d54a1a8605e7cda8db020'
+HTTP/1.1 404 Not Found
+X-Powered-By: Express
+Access-Control-Allow-Origin: http://localhost:5173
+Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count
+Content-Type: application/json; charset=utf-8
+Content-Length: 26
+ETag: W/"1a-9K7Ys+5Z9m3qczPTmMk82VGBL7g"
+Date: Mon, 30 Nov 2026 10:49:06 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"error":"Book not found"}
+~~~
+
+### Malformed JSON
+
+~~~console
+$ curl --include -X POST -H 'Content-Type: application/json' --data-binary '{"title":' 'http://localhost:3000/api/books'
+HTTP/1.1 400 Bad Request
+X-Powered-By: Express
+Access-Control-Allow-Origin: http://localhost:5173
+Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count
+Content-Type: application/json; charset=utf-8
+Content-Length: 40
+ETag: W/"28-0K10ULgDokGAqOMOBZpUejepY2o"
+Date: Mon, 30 Nov 2026 10:49:06 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"error":"Invalid JSON in request body"}
+~~~
+
+### Repeated query parameter
+
+~~~console
+$ curl --include 'http://localhost:3000/api/books?genre=fiction&genre=history'
+HTTP/1.1 400 Bad Request
+X-Powered-By: Express
+Access-Control-Allow-Origin: http://localhost:5173
+Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count
+Content-Type: application/json; charset=utf-8
+Content-Length: 38
+ETag: W/"26-lxepMkDRVvPlaLI1MymRjo2aMRU"
+Date: Mon, 30 Nov 2026 10:49:06 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"error":"genre must not be repeated"}
+~~~
+
+### Unmatched API path
+
+~~~console
+$ curl --include 'http://localhost:3000/api/missing'
+HTTP/1.1 404 Not Found
+X-Powered-By: Express
+Access-Control-Allow-Origin: http://localhost:5173
+Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count
+Content-Type: application/json; charset=utf-8
+Content-Length: 21
+ETag: W/"15-bm7tJgu8FHlq5QU+Y6gDxOGPfRc"
+Date: Mon, 30 Nov 2026 10:49:06 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"error":"Not found"}
+~~~
+
+### Inspect one book
+
+~~~console
+$ docker compose exec -T mongo mongosh readinglist --quiet --eval 'db.books.findOne()'
+{
+  _id: ObjectId('6b0d54039cd6acf75f7ca66a'),
+  title: 'A Wizard of Earthsea',
+  author: ObjectId('6b0d54039cd6acf75f7ca666'),
+  year: 1968,
+  genre: 'fantasy',
+  read: true,
+  rating: 5,
+  tags: [ 'magic', 'classic' ],
+  __v: 0,
+  createdAt: ISODate('2026-11-30T10:46:27.206Z'),
+  updatedAt: ISODate('2026-11-30T10:46:27.206Z')
+}
+~~~
+
+The book stores an ObjectId in its author field. The tags are strings in the same document.
+
+### Inspect one author
+
+~~~console
+$ docker compose exec -T mongo mongosh readinglist --quiet --eval 'db.authors.findOne()'
+{
+  _id: ObjectId('6b0d54039cd6acf75f7ca666'),
+  name: 'Ursula K. Le Guin',
+  born: 1929,
+  __v: 0,
+  createdAt: ISODate('2026-11-30T10:46:27.201Z'),
+  updatedAt: ISODate('2026-11-30T10:46:27.201Z')
+}
+~~~
+
+The author's name and birth year live in the authors collection. The book can point to this document by its _id.
+
+### Inspect book indexes
+
+~~~console
+$ docker compose exec -T mongo mongosh readinglist --quiet --eval 'db.books.getIndexes()'
+[
+  { v: 2, key: { _id: 1 }, name: '_id_' },
+  {
+    v: 2,
+    key: { title: 1, author: 1 },
+    name: 'unique_title_author',
+    unique: true,
+    collation: {
+      locale: 'en',
+      caseLevel: false,
+      caseFirst: 'off',
+      strength: 2,
+      numericOrdering: false,
+      alternate: 'non-ignorable',
+      maxVariable: 'punct',
+      normalization: false,
+      backwards: false,
+      version: '57.1'
+    }
+  }
+]
+~~~
+
+The index named unique_title_author uses title and author together. Its collation compares titles without treating capital and lowercase letters as different.
