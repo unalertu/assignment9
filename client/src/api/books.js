@@ -5,8 +5,8 @@ export async function getBooks(params = {}, signal) {
   for (const [key, value] of Object.entries(params)) {
     if (value !== undefined && value !== "") query.set(key, value);
   }
-  const { data } = await request(`/api/books?${query}`, { signal });
-  return data;
+  const { data, headers } = await request(`/api/books?${query}`, { signal });
+  return { books: data, total: Number(headers.get("X-Total-Count") ?? data.length) };
 }
 
 export async function getBook(id) {

@@ -5,11 +5,16 @@ import AuthorsPanel from "./components/AuthorsPanel.jsx";
 import BookForm from "./components/BookForm.jsx";
 import BookList from "./components/BookList.jsx";
 import ErrorMessage from "./components/ErrorMessage.jsx";
+import PageControls from "./components/PageControls.jsx";
 import SearchFilter from "./components/SearchFilter.jsx";
 import StatsPanel from "./components/StatsPanel.jsx";
 
+const PAGE_SIZE = 10;
+
 export default function App() {
   const [books, setBooks] = useState([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
   const [authors, setAuthors] = useState([]);
   const [stats, setStats] = useState(null);
   const [filters, setFilters] = useState({});
@@ -27,16 +32,24 @@ export default function App() {
     setLoading(true);
     setListError(null);
 
-    booksApi.getBooks(filters, signal).then(data => {
-      if (!signal.aborted) setBooks(data);
+    booksApi.getBooks({ ...filters, page, limit: PAGE_SIZE }, signal).then(result => {
+      if (signal.aborted) return;
+      const lastPage = Math.max(1, Math.ceil(result.total / PAGE_SIZE));
+      if (page > lastPage) {
+        setPage(lastPage);
+        return;
+      }
+      setBooks(result.books);
+      setTotal(result.total);
+      setLoading(false);
     }).catch(error => {
-      if (!signal.aborted) setListError(error);
-    }).finally(() => {
-      if (!signal.aborted) setLoading(false);
+      if (signal.aborted) return;
+      setListError(error);
+      setLoading(false);
     });
 
     return () => controller.abort();
-  }, [filters, revision]);
+  }, [filters, page, revision]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -79,6 +92,17 @@ export default function App() {
     });
   }
 
+  function changeFilters(nextFilters) {
+    setLoading(true);
+    setFilters(nextFilters);
+    setPage(1);
+  }
+
+  function changePage(nextPage) {
+    setLoading(true);
+    setPage(nextPage);
+  }
+
   function saveBook(data) {
     return change(
       () => formBook ? booksApi.updateBook(formBook.id, data) : booksApi.createBook(data),
@@ -114,22 +138,30 @@ export default function App() {
         />
       )}
 
-      <SearchFilter filters={filters} authors={authors} onChange={setFilters} />
+      <SearchFilter filters={filters} authors={authors} onChange={changeFilters} />
       <ErrorMessage error={actionError} />
       <ErrorMessage error={listError} />
       {loading && <p role="status">Loading books...</p>}
       {!loading && !listError && (
-        <BookList
-          books={books}
-          busy={busy}
-          onEdit={setFormBook}
-          onDelete={id => listAction(() => booksApi.deleteBook(id))}
-          onToggleRead={book => listAction(() => booksApi.patchBook(book.id, {
-            read: !book.read,
-            rating: book.read ? null : book.rating
-          }))}
-          onRate={(id, rating) => listAction(() => booksApi.patchBook(id, { rating }))}
-        />
+        <>
+          <BookList
+            books={books}
+            busy={busy}
+            onEdit={setFormBook}
+            onDelete={id => listAction(() => booksApi.deleteBook(id))}
+            onToggleRead={book => listAction(() => booksApi.patchBook(book.id, {
+              read: !book.read,
+              rating: book.read ? null : book.rating
+            }))}
+            onRate={(id, rating) => listAction(() => booksApi.patchBook(id, { rating }))}
+          />
+          <PageControls
+            page={page}
+            pages={Math.max(1, Math.ceil(total / PAGE_SIZE))}
+            busy={busy}
+            onChange={changePage}
+          />
+        </>
       )}
     </main>
   );
