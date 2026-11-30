@@ -3,6 +3,7 @@ import cors from "cors";
 import mongoose from "mongoose";
 import { connectDatabase } from "./db.js";
 import { handleError } from "./errors.js";
+import authors from "./routes/authors.js";
 import * as store from "./booksStore.js";
 import { validateBook, validateMergedBook, validateQueryParams, isValidId } from "./validate.js";
 
@@ -12,6 +13,7 @@ const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN || "http://localhost:5173";
 
 app.use(cors({ origin: CLIENT_ORIGIN }));
 app.use(express.json());
+app.use("/api/authors", authors);
 
 // list books with query options
 app.get("/api/books", async (req, res) => {
