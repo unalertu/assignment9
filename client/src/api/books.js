@@ -1,75 +1,39 @@
-const BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:3000";
-
-async function request(path, options = {}) {
-  const url = `${BASE_URL}${path}`;
-  const config = { ...options };
-
-  if (options.body) {
-    config.headers = {
-      "Content-Type": "application/json",
-      ...config.headers
-    };
-    config.body = JSON.stringify(options.body);
-  }
-
-  const res = await fetch(url, config);
-
-  if (res.status === 204) {
-    return null;
-  }
-
-  const data = await res.json();
-
-  if (!res.ok) {
-    throw new Error(data.error || "Something went wrong");
-  }
-
-  return data;
-}
+import request from "./request.js";
 
 export async function getBooks(params = {}, signal) {
   const query = new URLSearchParams();
-  for (const [key, val] of Object.entries(params)) {
-    if (val !== undefined && val !== "") {
-      query.append(key, val);
-    }
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== "") query.set(key, value);
   }
-  const qs = query.toString();
-  const path = qs ? `/api/books?${qs}` : "/api/books";
-  return request(path, { signal });
+  const { data } = await request(`/api/books?${query}`, { signal });
+  return data;
 }
 
 export async function getBook(id) {
-  return request(`/api/books/${id}`);
+  const { data } = await request(`/api/books/${id}`);
+  return data;
 }
 
 export async function createBook(book) {
-  return request("/api/books", {
-    method: "POST",
-    body: book
-  });
+  const { data } = await request("/api/books", { method: "POST", body: book });
+  return data;
 }
 
 export async function updateBook(id, book) {
-  return request(`/api/books/${id}`, {
-    method: "PUT",
-    body: book
-  });
+  const { data } = await request(`/api/books/${id}`, { method: "PUT", body: book });
+  return data;
 }
 
 export async function patchBook(id, changes) {
-  return request(`/api/books/${id}`, {
-    method: "PATCH",
-    body: changes
-  });
+  const { data } = await request(`/api/books/${id}`, { method: "PATCH", body: changes });
+  return data;
 }
 
 export async function deleteBook(id) {
-  return request(`/api/books/${id}`, {
-    method: "DELETE"
-  });
+  await request(`/api/books/${id}`, { method: "DELETE" });
 }
 
-export async function getStats() {
-  return request("/api/stats");
+export async function getStats(signal) {
+  const { data } = await request("/api/stats", { signal });
+  return data;
 }
