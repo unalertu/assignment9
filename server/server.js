@@ -3,6 +3,7 @@ import cors from "cors";
 import mongoose from "mongoose";
 import { connectDatabase } from "./db.js";
 import { handleError } from "./errors.js";
+import { register } from "./routes/auth.js";
 import authors from "./routes/authors.js";
 import books from "./routes/books.js";
 import { getStats } from "./routes/stats.js";
@@ -13,6 +14,7 @@ const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN || "http://localhost:5173";
 
 app.use(cors({ origin: CLIENT_ORIGIN, exposedHeaders: ["X-Total-Count"] }));
 app.use(express.json());
+app.post("/api/auth/register", register);
 app.use("/api/authors", authors);
 app.use("/api/books", books);
 app.get("/api/stats", getStats);

@@ -14,6 +14,9 @@ function translateDatabaseError(error) {
     return { status: 400, body: { error: `Invalid value for ${error.path}` } };
   }
   if (error.code === 11000) {
+    if (error.keyPattern?.email) {
+      return { status: 409, body: { error: "This email is already registered" } };
+    }
     const message = error.keyPattern?.name
       ? "An author with this name already exists"
       : "A book with this title and author already exists";
