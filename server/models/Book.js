@@ -21,6 +21,7 @@ const bookSchema = new mongoose.Schema({
     ref: "Author",
     required: true
   },
+  owner: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true, immutable: true },
   year: { ...yearRules, required: true },
   genre: { type: String, cast: false, enum: GENRES, default: "other", required: true },
   read: { type: Boolean, cast: false, default: false, required: true },
@@ -59,8 +60,8 @@ const bookSchema = new mongoose.Schema({
   }
 }, schemaOptions);
 
-bookSchema.index({ title: 1, author: 1 }, {
-  name: "unique_title_author",
+bookSchema.index({ owner: 1, title: 1, author: 1 }, {
+  name: "unique_owner_title_author",
   unique: true,
   collation: { locale: "en", strength: 2 }
 });
