@@ -8,8 +8,8 @@ export function checkId(req, res, next, id) {
   next();
 }
 
-export function pickFields(body = {}, fields) {
-  if (body === null || typeof body !== "object" || Array.isArray(body)) {
+export function pickFields(body, fields) {
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
     throw new RequestError("The request body must be a JSON object");
   }
   return Object.fromEntries(
