@@ -4,6 +4,7 @@ import mongoose from "mongoose";
 import { connectDatabase } from "./db.js";
 import { handleError } from "./errors.js";
 import { checkJwtSettings } from "./jwtConfig.js";
+import { requireAuth, requireRole } from "./middleware/auth.js";
 import { logRequest } from "./middleware/logger.js";
 import { login, prepareLogin, register } from "./routes/auth.js";
 import { changeAuthor, createAuthor, deleteAuthor, getAuthor, listAuthors } from "./routes/authors.js";
@@ -22,11 +23,16 @@ app.use(express.json());
 app.post("/api/auth/register", register);
 app.post("/api/auth/login", login);
 
+app.use(["/api/me", "/api/authors", "/api/books", "/api/stats"], requireAuth);
+const adminOnly = requireRole("admin");
+
+app.get("/api/me", (req, res) => res.json(req.user));
+
 app.get("/api/authors", listAuthors);
 app.get("/api/authors/:id", validateId, getAuthor);
 app.post("/api/authors", createAuthor);
-app.patch("/api/authors/:id", validateId, changeAuthor);
-app.delete("/api/authors/:id", validateId, deleteAuthor);
+app.patch("/api/authors/:id", validateId, adminOnly, changeAuthor);
+app.delete("/api/authors/:id", validateId, adminOnly, deleteAuthor);
 
 app.get("/api/books", listBooks);
 app.get("/api/books/:id", validateId, getBook);
