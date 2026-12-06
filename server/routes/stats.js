@@ -2,6 +2,7 @@ import Book from "../models/Book.js";
 
 export async function getStats(req, res) {
   const [result] = await Book.aggregate([
+    { $match: { owner: req.user._id } },
     {
       $facet: {
         summary: [{
