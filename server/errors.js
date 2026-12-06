@@ -40,3 +40,7 @@ export function handleError(error, req, res, next) {
   console.error("Server error:", error.message);
   return res.status(500).json({ error: "Something went wrong" });
 }
+
+export function unauthorized(res, message = "Authentication required") {
+  return res.set("WWW-Authenticate", "Bearer").status(401).json({ error: message });
+}
