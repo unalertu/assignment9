@@ -3,8 +3,8 @@ import { RequestError } from "../errors.js";
 
 export const isId = value => typeof value === "string" && mongoose.isObjectIdOrHexString(value);
 
-export function checkId(req, res, next, id) {
-  if (!isId(id)) return next(new RequestError("Invalid id. Use a 24-character ObjectId."));
+export function validateId(req, res, next) {
+  if (!isId(req.params.id)) return next(new RequestError("Invalid id. Use a 24-character ObjectId."));
   next();
 }
 

@@ -37,7 +37,7 @@ export function handleError(error, req, res, next) {
   const response = translateDatabaseError(error);
   if (response) return res.status(response.status).json(response.body);
 
-  console.error("Server error:", error.message);
+  console.error("Server error:", error.name);
   return res.status(500).json({ error: "Something went wrong" });
 }
 
