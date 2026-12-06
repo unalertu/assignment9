@@ -125,6 +125,8 @@ export default function BooksPage() {
       <AuthorsPanel
         authors={authors}
         busy={busy}
+        isAdmin={user.role === "admin"}
+        onEdit={(id, data) => change(() => authorsApi.updateAuthor(id, data))}
         onAdd={data => change(() => authorsApi.createAuthor(data))}
         onDelete={deleteAuthor}
       />
